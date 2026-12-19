@@ -1,6 +1,7 @@
 import AVFoundation
 import CryptoKit
 import Foundation
+import UIKit
 
 /// This catalogue is independent of YouTube. No matching by song title, no
 /// replacement of an existing source, and no audio requests while browsing.
@@ -169,8 +170,21 @@ enum Netlabels {
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path)
             let duration = try validate(destination, track: track)
             try Task.checkCancellation()
+            // Reuse the album art that the browsing view already requested.
+            // A missing cover should never prevent importing a verified FLAC.
+            let request = ArtworkRequest(url: track.release.cover, pixels: 512)
+            let image = await ArtworkImageCache.shared.image(for: request, allowNetwork: false)
+            try Task.checkCancellation()
+            var cover = track.release.cover
+            if let data = image?.jpegData(compressionQuality: 0.9) {
+                let local = destination.appendingPathExtension("jpg")
+                do {
+                    try data.write(to: local, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    cover = local
+                } catch { /* Leave the public cover URL as a fallback. */ }
+            }
             return Track(title: track.title, artist: track.artist, album: track.release.title, duration: duration,
-                         source: .local, location: destination.lastPathComponent, artworkURL: track.release.cover,
+                         source: .local, location: destination.lastPathComponent, artworkURL: cover,
                          musicCatalog: "netlabels", archiveFile: track.id, archiveLicense: track.release.license)
         } catch {
             try? FileManager.default.removeItem(at: destination)

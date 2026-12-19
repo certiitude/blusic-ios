@@ -1,6 +1,6 @@
 # Soryn 1.16.0 · iPhone
 
-Build 23, iOS 17 ou supérieur, identifiant `app.blusic.ios`. Les métadonnées
+Build 24, iOS 17 ou supérieur, identifiant `app.blusic.ios`. Les métadonnées
 Netlabels sont facultatives. La bibliothèque reste au format 1, avec les mêmes
 références de favoris, de playlists et de fichiers locaux.
 
@@ -18,7 +18,8 @@ références de favoris, de playlists et de fichiers locaux.
   faute de numéros de piste fiables sur toutes les sources. Les compilations
   multi-artistes peuvent être réparties entre plusieurs groupes.
 - **Lecteur** : double toucher sur la pochette pour les favoris, format du fichier
-  ouvrant les détails audio et aperçu de la suite dans l’ordre normal. Le fond
+  ouvrant les détails audio et aperçu de la suite dans l’ordre normal quand la
+  hauteur le permet. Dans la file, **Modifier** active les poignées de tri. Le fond
   utilise deux cadrages de la pochette. Les variations suivent les mesures du
   moteur natif ou du flux progressif compatible, à 24 images/s maximum.
 - **Réglages** : accès séparés au son, à la lecture, à l’apparence et aux sources.
@@ -101,3 +102,12 @@ L’archive récupérée mesure 37 439 025 octets, sans signature Apple, SHA-256
   Le workflow global a donc échoué. Le changement suivant, `24da1b7`, isole
   chaque taille et effectue les captures directement dans l’hôte XCTest.
   Aucun test sur un appareil physique n’a été réalisé.
+
+[Exécution 50484800271](https://github.com/certiitude/blusic-ios/actions/runs/50484800271) :
+les trois tâches iOS et captures sont réussies, 140/140 tests déterministes,
+les mêmes cinq essais réseau sur dix réussis. Les 20 captures UIKit de la
+bibliothèque de démonstration ont été examinées (750 × 1 334 et 1 320 × 2 868).
+Le build 24 en tient compte : recadrage des pochettes de démonstration,
+contraste de l’artiste, espace de la file et libellés de la bibliothèque.
+L’import FLAC conserve aussi une copie de la pochette si elle est en mémoire
+lors de la sauvegarde, sans requête réseau supplémentaire.

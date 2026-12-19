@@ -314,6 +314,7 @@ struct TrackRow: View {
     var track: Track
     var context: [Track] = []
     var rank: Int? = nil
+    var showMenu = true
     var action: (() -> Void)? = nil
     var isCurrent: Bool { PlaybackIdentity.matches(player.current, track) }
 
@@ -339,10 +340,12 @@ struct TrackRow: View {
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            Menu {
-                TrackActions(track: track)
-            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                .tint(.secondary).accessibilityLabel("Options pour \(track.title)")
+            if showMenu {
+                Menu {
+                    TrackActions(track: track)
+                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .tint(.secondary).accessibilityLabel("Options pour \(track.title)")
+            }
         }
         .padding(.vertical, library.settings.compactRows ? 4 : 6)
     }

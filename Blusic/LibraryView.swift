@@ -16,13 +16,18 @@ struct LibraryView: View {
     @State private var playlistToDelete: Playlist?
     private let sections = ["Playlists", "Albums", "Titres", "Artistes", "Hors ligne", "Netlabels"]
     @State private var removeLocal: Track?
+    private var downloadSummary: String {
+        let count = library.downloads.uniqueTrackCount, pending = library.downloads.pendingCount
+        let stored = count == 0 ? "Aucun téléchargement" : "\(count) titre\(count == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: library.downloads.totalBytes, countStyle: .file))"
+        return pending > 0 ? (count == 0 ? "" : stored + " · ") + "\(pending) en cours" : stored
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
-                        PageHeading(title: "Bibliothèque", detail: "\(library.tracks.count) titres · \(library.playlists.count) playlists")
+                        PageHeading(title: "Bibliothèque", detail: "\(library.tracks.count) titre\(library.tracks.count == 1 ? "" : "s") · \(library.playlists.count) playlist\(library.playlists.count == 1 ? "" : "s")")
                         Spacer()
                         Menu {
                             Button { showAudioImport = true } label: { Label("Importer des fichiers audio", systemImage: "square.and.arrow.down") }
@@ -49,7 +54,7 @@ struct LibraryView: View {
                         Image(systemName: "arrow.down.circle.fill").font(.title2).foregroundStyle(library.settings.color)
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Téléchargements").font(.headline)
-                            Text("\(library.downloads.uniqueTrackCount) titres · \(ByteCountFormatter.string(fromByteCount: library.downloads.totalBytes, countStyle: .file))" + (library.downloads.pendingCount > 0 ? " · \(library.downloads.pendingCount) en cours" : ""))
+                            Text(downloadSummary)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
@@ -218,7 +223,7 @@ struct LibraryView: View {
             Image(systemName: symbol).font(.title3.weight(.bold)).foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.white)
-                Text("\(count) titres").font(.caption).foregroundStyle(.white.opacity(0.84))
+                Text("\(count) titre\(count == 1 ? "" : "s")").font(.caption).foregroundStyle(.white.opacity(0.9))
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
             .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))

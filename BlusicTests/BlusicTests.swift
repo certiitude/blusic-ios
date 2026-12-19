@@ -383,7 +383,7 @@ final class BlusicTests: XCTestCase {
         defer { session.invalidateAndCancel(); InvidiousStubProtocol.handler = nil }
         InvidiousStubProtocol.handler = { request in
             XCTAssertEqual(request.url?.path, "/youtubei/v1/next")
-            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: testRequestBody(request)) as? [String: Any])
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: readRequestBody(request)) as? [String: Any])
             XCTAssertEqual(body["playlistId"] as? String, "RDAMVMseedxxxxxxx")
             XCTAssertEqual(body["isAudioOnly"] as? Bool, true)
             return (200, Data(#"{"contents":[{"playlistPanelVideoRenderer":{"videoId":"audioxxxxxx","title":{"runs":[{"text":"Audio song"}]},"shortBylineText":{"runs":[{"text":"Singer"}]},"lengthText":{"simpleText":"3:10"},"navigationEndpoint":{"watchEndpoint":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}},{"playlistPanelVideoRenderer":{"videoId":"videoxxxxxx","title":{"simpleText":"Music video"},"navigationEndpoint":{"watchEndpoint":{"musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}}}]}"#.utf8))
@@ -396,9 +396,9 @@ final class BlusicTests: XCTestCase {
     func testRadioRequestBodyReaderSupportsDataAndURLSessionBodyStreams() throws {
         let data = Data(#"{"playlistId":"RDAMVMseedxxxxxxx","isAudioOnly":true}"#.utf8)
         var request = URLRequest(url: URL(string: "https://fixture.invalid")!)
-        request.httpBody = data; XCTAssertEqual(try testRequestBody(request), data)
+        request.httpBody = data; XCTAssertEqual(try readRequestBody(request), data)
         request.httpBody = nil; request.httpBodyStream = InputStream(data: data)
-        XCTAssertEqual(try testRequestBody(request), data)
+        XCTAssertEqual(try readRequestBody(request), data)
     }
     @MainActor func testRadioRefillsWithoutRepeatingAndStopsWithoutChangingPlayback() async throws {
         let library = LibraryStore(inMemory: true); library.tracks = []; library.playlists = []
@@ -2536,7 +2536,7 @@ final class BlusicTests: XCTestCase {
     }
 }
 
-private func testRequestBody(_ request: URLRequest) throws -> Data {
+private func readRequestBody(_ request: URLRequest) throws -> Data {
     if let data = request.httpBody { return data }
     let stream = try XCTUnwrap(request.httpBodyStream, "The request must contain a body, either Data or a URLSession body stream")
     stream.open(); defer { stream.close() }

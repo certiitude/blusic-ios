@@ -101,7 +101,7 @@ private struct NetlabelAlbumView: View {
         let index = saved
         ScrollView {
             LazyVStack(spacing: 16) {
-                ArtworkView(track: nil, size: 178, radius: 20, artworkURL: album.cover)
+                ArtworkView(track: nil, size: 178, radius: 20, artworkURL: album.cover, maximumPixels: 512)
                 Text(album.title).font(.title2.bold()).multilineTextAlignment(.center)
                 Text(album.artist).foregroundStyle(.secondary)
                 ViewThatFits {
@@ -168,6 +168,7 @@ private struct NetlabelAlbumView: View {
                 let result = try await Netlabels.download(song, directory: LibraryStore.audioDirectory)
                 guard !Task.isCancelled, !offline, saved[song.id] == nil else {
                     if let url = library.nativeURL(for: result) { try? FileManager.default.removeItem(at: url) }
+                    if let cover = result.artworkURL, cover.isFileURL { try? FileManager.default.removeItem(at: cover) }
                     return
                 }
                 library.add(result)

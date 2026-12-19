@@ -17,6 +17,7 @@ struct PlayerView: View {
     @State private var showDetails = false
     @State private var confirmClearQueue = false
     @State private var showPrevious = false
+    @State private var queueEditing: EditMode = .inactive
 
     var body: some View {
         GeometryReader { geometry in
@@ -73,7 +74,7 @@ struct PlayerView: View {
                                 Image(systemName: "speaker.wave.3.fill").font(.system(size: 13))
                             }.foregroundStyle(.white.opacity(0.72)).padding(.horizontal, 7).padding(.bottom, 12)
                             tools
-                            if !player.shuffle, player.repeatMode != .one, !player.stopAtEnd, let next = player.queueTimeline.upcoming.first {
+                            if geometry.size.height >= 730, !player.shuffle, player.repeatMode != .one, !player.stopAtEnd, let next = player.queueTimeline.upcoming.first {
                                 Button { mode = "queue" } label: {
                                     HStack(spacing: 12) {
                                         ArtworkView(track: next, size: 38, radius: 8)
@@ -168,11 +169,16 @@ struct PlayerView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(track.title).font(.system(.title2, design: .rounded, weight: .bold)).tracking(-0.5).lineLimit(2)
-                Button {
-                    if let artistID = track.artistID { library.requestedArtist = MusicArtist(id: artistID, name: track.subtitle) }
-                } label: {
-                    Text(track.subtitle).font(.body).foregroundStyle(.white.opacity(0.76)).lineLimit(1)
-                }.buttonStyle(.plain).disabled(track.artistID == nil)
+                if let artistID = track.artistID {
+                    Button { library.requestedArtist = MusicArtist(id: artistID, name: track.subtitle) } label: {
+                        HStack(spacing: 5) {
+                            Text(track.subtitle).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption2)
+                        }.font(.body).foregroundStyle(.white.opacity(0.87))
+                    }.buttonStyle(.plain)
+                } else {
+                    Text(track.subtitle).font(.body).foregroundStyle(.white.opacity(0.87)).lineLimit(1)
+                }
                 Button { showDetails = true } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "waveform")
@@ -228,39 +234,54 @@ struct PlayerView: View {
             .background(.white.opacity(0.09), in: Capsule())
     }
     private var queueLayout: some View {
-        VStack(spacing: 0) {
+        let timeline = player.queueTimeline
+        let upcoming = timeline.upcoming
+        let previous = timeline.previous
+        return VStack(spacing: 0) {
             Capsule().fill(.white.opacity(0.28)).frame(width: 36, height: 5).padding(.top, 12)
             header.padding(.top, 6)
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("À suivre").font(.title2.bold())
-                    Text("\(player.queueTimeline.upcoming.count) titres · " + (player.shuffle ? "ordre aléatoire" : "glisse pour réordonner")).font(.caption).foregroundStyle(.secondary)
+                    Text("\(upcoming.count) titre\(upcoming.count == 1 ? "" : "s")" + (player.shuffle ? " · aléatoire" : queueEditing.isEditing ? " · glisse pour réordonner" : "")).font(.caption).foregroundStyle(.white.opacity(0.8))
                 }
                 Spacer()
-                Button("Vider") { confirmClearQueue = true }.font(.subheadline).frame(minHeight: 44).disabled(player.queueTimeline.upcoming.isEmpty && !player.radio.active)
+                if !upcoming.isEmpty || queueEditing.isEditing {
+                    Button(queueEditing.isEditing ? "Terminé" : "Modifier") {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                            queueEditing = queueEditing.isEditing ? .inactive : .active
+                        }
+                    }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }
+                IconButton(symbol: "trash", label: "Vider la suite") { confirmClearQueue = true }
+                    .disabled(upcoming.isEmpty && !player.radio.active)
             }.padding(.vertical, 12)
             List {
                 if let track = player.current {
                     Section("À l’écoute") { TrackRow(track: track) { player.toggle() }.listRowBackground(Color.clear) }
                 }
                 Section(player.radio.active ? "Ta radio continue" : "Les prochains titres") {
-                    if player.queueTimeline.upcoming.isEmpty {
+                    if upcoming.isEmpty {
                         Text("Ajoute un titre avec « Écouter ensuite » depuis son menu.").font(.subheadline).foregroundStyle(.secondary).listRowBackground(Color.clear)
                     }
-                    ForEach(player.queueTimeline.upcoming) { track in
-                        TrackRow(track: track) { player.playQueued(track) }.listRowBackground(Color.clear).moveDisabled(player.shuffle)
+                    ForEach(upcoming) { track in
+                        TrackRow(track: track, showMenu: !queueEditing.isEditing) { player.playQueued(track) }
+                            .listRowBackground(Color.clear).moveDisabled(player.shuffle)
                     }.onDelete { player.removeUpcoming(at: $0) }.onMove { player.moveUpcoming(from: $0, to: $1) }
                 }
-                if !player.queueTimeline.previous.isEmpty {
+                if !previous.isEmpty {
                     Section {
                         DisclosureGroup(player.shuffle ? "Déjà écoutés dans ce cycle" : "Précédents dans la file", isExpanded: $showPrevious) {
                             if showPrevious {
-                                ForEach(player.queueTimeline.previous) { track in TrackRow(track: track) { player.playQueued(track) } }
+                                ForEach(previous) { track in TrackRow(track: track) { player.playQueued(track) } }
                             }
                         }.listRowBackground(Color.clear)
                     }
                 }
-            }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(.active))
+            }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, $queueEditing)
+                .environment(\.defaultMinListHeaderHeight, 24)
+                .padding(.horizontal, -12)
+                .onChange(of: upcoming.isEmpty) { _, empty in if empty { queueEditing = .inactive } }
                 .accessibilityIdentifier("playback-queue")
             progress.padding(.top, 8)
             transport.frame(height: 80)

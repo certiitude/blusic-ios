@@ -77,6 +77,8 @@ struct HomeView: View {
                 .multilineTextAlignment(.leading).foregroundStyle(.white)
                 .background {
                     ArtworkView(track: track, radius: 0, square: false)
+                        .scaleEffect(track.source == .bundled ? 1.32 : 1)
+                        .clipped()
                         .overlay(LinearGradient(stops: [.init(color: .black.opacity(0.08), location: 0),
                                                        .init(color: .black.opacity(0.12), location: 0.32),
                                                        .init(color: .black.opacity(0.88), location: 1)],
