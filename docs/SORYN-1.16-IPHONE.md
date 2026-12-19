@@ -80,3 +80,24 @@ la licence, le filtrage, la détection d’un FLAC endommagé et le décodage na
 réseau avec le même morceau. Les captures utilisent la bibliothèque locale de
 démonstration. Une capture ne démontre ni la lecture réseau ni la synchronisation
 musicale. L’installation sur iPhone nécessite toujours une signature Apple.
+
+### Résultats du build 23
+
+[Exécution 50482232644](https://github.com/certiitude/blusic-ios/actions/runs/50482232644)
+sur `1d0f960` : compilation iPhoneOS et vérification de l’IPA réussies.
+L’archive récupérée mesure 37 439 025 octets, sans signature Apple, SHA-256
+`b507780d41e7dd7f1bf6e231b51d37141093727d6df74dc889afd74e90017bc0`.
+
+- **140 tests déterministes exécutés, aucun échec**. Les sous-suites recoupent
+  ce total : fond 8/8, radio et AutoMix 10/10, expérience et FLAC 15/15,
+  normalisation 10/10, Opus et hors ligne 13/13, comptes et appairage 6/6.
+  La liste générée par expression régulière inclut aussi `testRequestBody`,
+  une fonction auxiliaire avec paramètre qui n’est pas un cas XCTest.
+- **5 essais réseau réussis sur 10** : recherche et import FLAC de `DWK217`,
+  profil artiste, deux essais de paroles, démarrage et déplacement dans
+  « Stephanie ». Les échecs concernent Opus strict, « Futur Amour » (contrôles
+  anti-robot), Damso, Invidious AAC et le démarrage préchargé en deux secondes.
+- L’installation autonome du simulateur de captures a dépassé 60 secondes.
+  Le workflow global a donc échoué. Le changement suivant, `24da1b7`, isole
+  chaque taille et effectue les captures directement dans l’hôte XCTest.
+  Aucun test sur un appareil physique n’a été réalisé.
