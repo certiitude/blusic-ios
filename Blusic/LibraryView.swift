@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @Environment(LibraryStore.self) private var library
+    @Environment(AudioPlayer.self) private var player
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showAudioImport = false
     @State private var showPlaylistImport = false
     @State private var showCreate = false
@@ -12,29 +14,32 @@ struct LibraryView: View {
     @State private var sort = LibrarySort.added
     @State private var favoritesOnly = false
     @State private var playlistToDelete: Playlist?
-    private let sections = ["Playlists", "Titres", "Artistes", "Hors ligne"]
+    private let sections = ["Playlists", "Albums", "Titres", "Artistes", "Hors ligne", "Netlabels"]
+    @State private var removeLocal: Track?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 24) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack {
-                        PageTitle(eyebrow: "Tes essentiels", title: "Ta musique.", subtitle: "\(library.tracks.count) titres. Toujours à toi.")
+                        PageHeading(title: "Bibliothèque", detail: "\(library.tracks.count) titres · \(library.playlists.count) playlists")
                         Spacer()
                         Menu {
                             Button { showAudioImport = true } label: { Label("Importer des fichiers audio", systemImage: "square.and.arrow.down") }
                             Button { showPlaylistImport = true } label: { Label("Importer une playlist", systemImage: "arrow.down.doc") }
                             Button { showCreate = true } label: { Label("Créer une playlist", systemImage: "plus") }
-                        } label: { Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 42, height: 42).blusicGlass(radius: 21) }
+                        } label: { Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 44, height: 44).blusicGlass(radius: 22) }
                             .accessibilityLabel("Ajouter à la bibliothèque")
                     }
-                }.padding(.top, 18)
+                }.padding(.top, 10)
 
-                HStack(spacing: 12) {
-                    NavigationLink { TrackCollectionView(title: "Titres favoris", subtitle: "Garde le meilleur, tout simplement.", trackIDs: [], kind: .favorites) } label: {
+                if query.isEmpty {
+                let layout = typeSize >= .xxLarge ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    NavigationLink { TrackCollectionView(title: "Titres favoris", subtitle: "Ta sélection", trackIDs: [], kind: .favorites) } label: {
                         smartCard("Favoris", count: library.likedTracks.count, symbol: "heart.fill", colors: [.pink.opacity(0.8), .purple.opacity(0.6)])
                     }
-                    NavigationLink { TrackCollectionView(title: "Récemment ajoutés", subtitle: "Du nouveau dans tes oreilles.", trackIDs: [], kind: .added) } label: {
+                    NavigationLink { TrackCollectionView(title: "Récemment ajoutés", subtitle: "Du plus récent au plus ancien", trackIDs: [], kind: .added) } label: {
                         smartCard("Ajouts récents", count: library.tracks.count, symbol: "sparkles", colors: [.blue.opacity(0.8), .cyan.opacity(0.5)])
                     }
                 }.buttonStyle(.plain)
@@ -50,8 +55,7 @@ struct LibraryView: View {
                         Spacer(); Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                     }.padding(16).surface()
                 }.buttonStyle(.plain).accessibilityIdentifier("open-downloads")
-
-                LibrarySearchField(text: $query, prompt: section == "Playlists" ? "Une playlist…" : section == "Artistes" ? "Un artiste…" : "Titre, artiste, album…")
+                }
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -59,10 +63,13 @@ struct LibraryView: View {
                             FilterPill(title: item, selected: section == item) { section = item; query = "" }
                         }
                     }
-                }
+                }.scrollClipDisabled()
+                LibrarySearchField(text: $query, prompt: section == "Playlists" ? "Une playlist…" : section == "Artistes" ? "Un artiste…" : "Titre, artiste, album…")
                 switch section {
                 case "Playlists": playlists
+                case "Albums": albums
                 case "Artistes": artists
+                case "Netlabels": netlabels
                 default:
                     HStack {
                         FilterPill(title: "Favoris", symbol: "heart.fill", selected: favoritesOnly) { favoritesOnly.toggle() }
@@ -79,6 +86,11 @@ struct LibraryView: View {
             }.pagePadding().padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .confirmationDialog("Supprimer cette copie FLAC ?", isPresented: Binding(get: { removeLocal != nil }, set: { if !$0 { removeLocal = nil } }), titleVisibility: .visible, presenting: removeLocal) { track in
+            Button("Supprimer de l’iPhone", role: .destructive) { player.forget(track.id); library.remove(track) }
+        } message: { track in
+            Text("« \(track.title) » sera aussi retiré de tes favoris et de tes playlists.")
+        }
         .confirmationDialog("Supprimer « \(playlistToDelete?.name ?? "") » ?", isPresented: Binding(get: { playlistToDelete != nil }, set: { if !$0 { playlistToDelete = nil } }), titleVisibility: .visible) {
             Button("Supprimer la playlist", role: .destructive) {
                 if let playlistToDelete { library.playlists.removeAll { $0.id == playlistToDelete.id } }
@@ -98,6 +110,40 @@ struct LibraryView: View {
             switch result {
             case .success(let urls): Task { await library.importAudio(urls) }
             case .failure(let error): library.error = error.localizedDescription
+            }
+        }
+    }
+    private var albums: some View {
+        let results = LibraryBrowse.albums(library.tracks, query: query)
+        return VStack(alignment: .leading, spacing: 16) {
+            if results.isEmpty {
+                EmptyState(symbol: "opticaldisc", title: "Aucun album", message: "Les titres qui indiquent un album apparaissent ici.")
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 240 : 138), spacing: 16)], alignment: .leading, spacing: 22) {
+                ForEach(results) { album in
+                    NavigationLink {
+                        TrackCollectionView(title: album.title, subtitle: album.artist, trackIDs: album.tracks.map(\.id))
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ArtworkView(track: album.tracks.first, radius: library.settings.artworkRadius)
+                            Text(album.title).font(.headline).lineLimit(2)
+                            Text(album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }.multilineTextAlignment(.leading)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+    private var netlabels: some View {
+        let tracks = LibraryBrowse.filter(library.tracks.filter { $0.source == .local && $0.archivePage != nil }, query: query)
+        return VStack(alignment: .leading, spacing: 10) {
+            if !library.settings.usesOfflinePlaybackOnly { NetlabelsLink() }
+            if tracks.isEmpty { Text("Aucun FLAC Netlabels dans cette sélection.").font(.subheadline).foregroundStyle(.secondary) }
+            ForEach(tracks) { song in
+                HStack(spacing: 0) {
+                    TrackRow(track: song, context: tracks)
+                    IconButton(symbol: "trash", label: "Supprimer \(song.title)") { removeLocal = song }.foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -168,14 +214,15 @@ struct LibraryView: View {
         }
     }
     private func smartCard(_ title: String, count: Int, symbol: String, colors: [Color]) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Image(systemName: symbol).font(.system(size: 23)).foregroundStyle(.primary)
+        VStack(alignment: .leading, spacing: 12) {
+            Image(systemName: symbol).font(.title3.weight(.bold)).foregroundStyle(.white)
             VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
-                Text("\(count) titres").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(title).font(.subheadline.weight(.bold)).foregroundStyle(.white)
+                Text("\(count) titres").font(.caption).foregroundStyle(.white.opacity(0.84))
             }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(19)
-            .background(LinearGradient(colors: [colors[0].opacity(0.18), Palette.surface], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 22))
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+            .background(.black).clipShape(RoundedRectangle(cornerRadius: 20))
     }
 }
 
@@ -245,7 +292,10 @@ struct TrackCollectionView: View {
         List {
             Section {
                 VStack(spacing: 18) {
-                    PlaylistArtwork(tracks: Array(items.prefix(4))).frame(width: 180, height: 180).shadow(color: .black.opacity(0.2), radius: 20, y: 12)
+                    Group {
+                        if kind == .fixed { ArtworkView(track: items.first, radius: 18) }
+                        else { PlaylistArtwork(tracks: Array(items.prefix(4))) }
+                    }.frame(width: 180, height: 180).shadow(color: .black.opacity(0.2), radius: 20, y: 12)
                     VStack(spacing: 7) {
                         Text(resolvedTitle).font(.system(size: 29, weight: .bold, design: .rounded)).multilineTextAlignment(.center)
                         Text(subtitle).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -259,9 +309,11 @@ struct TrackCollectionView: View {
                             Label("Aléatoire", systemImage: "shuffle").frame(maxWidth: .infinity).padding(.vertical, 13)
                         }.buttonStyle(.plain).foregroundStyle(library.settings.color).surface(radius: 14)
                     }.font(.system(size: 14, weight: .semibold)).disabled(items.isEmpty)
+                    if items.contains(where: { !$0.isOffline }) {
                     Button { library.downloads.enqueue(items) } label: {
                         Label("Télécharger cette sélection", systemImage: "arrow.down.circle").font(.subheadline.weight(.semibold))
                     }.disabled(items.isEmpty).accessibilityIdentifier("download-collection")
+                    }
                     let available = items.filter { library.downloads.isAvailable($0) }.count
                     if available > 0 { Text("\(available)/\(items.count) disponibles hors ligne").font(.caption).foregroundStyle(.secondary) }
                 }.padding(.vertical, 20)

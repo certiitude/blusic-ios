@@ -280,14 +280,24 @@ struct ReactivePlayerBackground: View {
             let style = ReactiveBackgroundStyle.make(frame, intensity: library.settings.reactiveBackgroundStrength)
             GeometryReader { geometry in
                 ZStack {
-                    Color(red: 0.04, green: 0.09, blue: 0.14)
+                    Color(red: 0.025, green: 0.025, blue: 0.045)
                     ArtworkView(track: player.current, size: 192, radius: 0, maximumPixels: 256)
-                        .blur(radius: 18, opaque: true)
+                        .saturation(1.4).blur(radius: 13, opaque: true)
                         .scaleEffect(max(geometry.size.width, geometry.size.height) / 192 * 1.2 * style.scale)
                         .rotationEffect(.degrees(style.rotation))
                         .offset(x: style.x, y: style.y)
-                        .frame(width: geometry.size.width, height: geometry.size.height).clipped().opacity(0.55 + style.glow)
-                    LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                        .frame(width: geometry.size.width, height: geometry.size.height).clipped().opacity(0.72 + style.glow)
+                    // A second crop brings the cover's opposite colours into
+                    // view at the edges even when the centre is hidden by the art.
+                    ArtworkView(track: player.current, size: 128, radius: 0, maximumPixels: 256)
+                        .saturation(1.6).blur(radius: 10, opaque: true)
+                        .rotationEffect(.degrees(180 - style.rotation))
+                        .scaleEffect(geometry.size.width / 128 * (1.2 + style.glow * 4))
+                        .offset(x: -geometry.size.width * 0.29 - style.x * 2, y: geometry.size.height * 0.1 + style.y * 2)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .mask(RadialGradient(colors: [.white, .clear], center: .leading, startRadius: 0, endRadius: geometry.size.width * 0.8))
+                        .opacity(min(0.86, 0.28 + style.glow * 8))
+                    LinearGradient(colors: [.black.opacity(0.23), .black.opacity(0.1), .black.opacity(0.68)], startPoint: .top, endPoint: .bottom)
                 }.clipped()
                  .animation(enabled ? .easeOut(duration: 0.07) : nil, value: style)
             }

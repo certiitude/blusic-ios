@@ -145,7 +145,7 @@ struct RootView: View {
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(Palette.background)
+            .background { PageBackdrop() }
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) { legacyAccessory }
         }
@@ -158,15 +158,17 @@ struct RootView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            BlusicMark().foregroundStyle(.primary).frame(width: 28, height: 28)
-            Text("soryn.").font(.system(size: 21, weight: .bold)).tracking(-0.7)
+            BlusicMark().frame(width: 30, height: 30).accessibilityHidden(true)
+            Text("soryn.").font(.system(size: 23, weight: .heavy, design: .rounded)).tracking(-0.9)
             Spacer()
             if library.settings.usesOfflinePlaybackOnly {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(library.settings.color).accessibilityLabel("Lecture hors ligne uniquement")
             }
-            IconButton(symbol: "chart.bar.xaxis", label: "Statistiques") { sheet = .statistics }.blusicGlass(radius: 22)
-            IconButton(symbol: "slider.horizontal.3", label: "Réglages") { sheet = .settings }.blusicGlass(radius: 22)
-        }.padding(.leading, 20).padding(.trailing, 10).frame(height: 48).background(Palette.background)
+            HStack(spacing: 0) {
+                IconButton(symbol: "chart.bar.xaxis", label: "Statistiques") { sheet = .statistics }
+                IconButton(symbol: "gearshape", label: "Réglages") { sheet = .settings }
+            }.blusicGlass(radius: 22)
+        }.padding(.horizontal, 20).frame(height: 54)
     }
 
     private func miniPlayer(_ current: Track) -> some View {
@@ -174,7 +176,7 @@ struct RootView: View {
                  HStack(spacing: 12) {
                     Button { sheet = current.source == .youtube ? .youtube : .player } label: {
                         HStack(spacing: 12) {
-                            ArtworkView(track: current, size: 36, radius: 6)
+                            ArtworkView(track: current, size: 38, radius: 10)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(current.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                                  Text(player.isLoading ? player.loadingMessage : player.error != nil ? "Lecture interrompue · réessayer" : player.isTransitioning ? "Transition en cours…" : current.subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
@@ -192,7 +194,7 @@ struct RootView: View {
                 .padding(.horizontal, 12).padding(.vertical, 4)
                  .accessibilityElement(children: .contain)
             MiniPlaybackProgress().padding(.horizontal, 14)
-        }
+        }.contextMenu { TrackActions(track: current) }
     }
 }
 

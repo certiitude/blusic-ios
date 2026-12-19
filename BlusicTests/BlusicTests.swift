@@ -12,6 +12,91 @@ import CryptoKit
 }
 
 final class BlusicTests: XCTestCase {
+    func testNetlabelsFiltersLicensesAndKeepsQueriesSeparate() throws {
+        let result = try Netlabels.releases(Data(#"{"response":{"docs":[{"identifier":"a","title":"E","creator":["D"],"licenseurl":"http://creativecommons.org/licenses/by-nc-nd/3.0/"},{"identifier":"../a","title":"E","creator":"D","licenseurl":"http://creativecommons.org/licenses/by/4.0/"},{"identifier":"b","creator":"D","title":"X","licenseurl":"https://creativecommons.org.evil.example/licenses/by/4.0/"}]}}"#.utf8))
+        XCTAssertEqual(result.map(\.id), ["a"])
+        XCTAssertEqual(result.first?.licenseName, "CC BY-NC-ND 3.0")
+        let url = try Netlabels.searchURL("élan & collection:*")
+        XCTAssertEqual(url.host, "archive.org")
+        let q = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "q" })?.value)
+        XCTAssertTrue(q.contains("collection:netlabels")); XCTAssertFalse(q.contains("collection:*"))
+        XCTAssertNil(Netlabels.license("https://creativecommons.org/licenses/by/4.0/?bad"))
+    }
+
+    func testNetlabelsRejectsRestrictedAndLossyDerivatives() throws {
+        let license = "https://creativecommons.org/licenses/by/4.0/"
+        let item = NetlabelRelease(id: "demo", title: "Test", artist: "A", license: URL(string: license)!)
+        var metadata = ["identifier": "demo", "title": "Test", "creator": "A", "licenseurl": license,
+                        "mediatype": "audio", "collection": "netlabels"]
+        let song = ["name": "Avec espace.flac", "format": "Flac", "source": "derivative", "original": "test.wav",
+                    "size": "94000", "length": "5.20", "sha1": String(repeating: "a", count: 40)]
+        func read(_ original: String, _ changes: [String: String] = [:]) throws -> [NetlabelTrack] {
+            let files = [["name": "test.wav", "source": "original", "format": original, "title": "Chanson"],
+                         song.merging(changes) { _, value in value }]
+            return try Netlabels.tracks(JSONSerialization.data(withJSONObject: ["metadata": metadata, "files": files]), for: item)
+        }
+        let verified = try XCTUnwrap(read("WAVE").first)
+        XCTAssertEqual(verified.title, "Chanson")
+        XCTAssertEqual(verified.url.absoluteString, "https://archive.org/download/demo/Avec%20espace.flac")
+        XCTAssertTrue(try read("MP3").isEmpty)
+        XCTAssertTrue(try read("WAVE", ["private": "true"]).isEmpty)
+        XCTAssertTrue(try read("WAVE", ["name": "../x.flac"]).isEmpty)
+        XCTAssertTrue(try read("WAVE", ["size": "300000001"]).isEmpty)
+        metadata["access-restricted-item"] = "true"
+        XCTAssertThrowsError(try read("WAVE"))
+    }
+
+    func testNetlabelsNativeFLACDecodePreservesBytesAndRejectsDamage() throws {
+        // One second of synthetic, constant two-channel PCM encoded with libFLAC.
+        let bytes = try XCTUnwrap(Data(base64Encoded: "ZkxhQwAAACIQABAAAAAOAAAQCsRC8AAArETxxRnBzm6Jn/fodiRvNxcJhAAAKCAAAAByZWZlcmVuY2UgbGliRkxBQyAxLjQuMyAyMDIzMDYyMwAAAAD/+MkYAMIAAHsA/r9jd//4yRgBxQAAewD+v/QC//jJGALMAAB7AP6/zZj/+MkYA8sAAHsA/r9a7f/4yRgE3gAAewD+v76s//jJGAXZAAB7AP6/Kdn/+MkYBtAAAHsA/r8QQ//4yRgH1wAAewD+v4c2//jJGAj6AAB7AP6/WMT/+MkYCf0AAHsA/r/Psf/4eRgKDEOzAAB7AP6/OVA="))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".flac")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try bytes.write(to: url)
+        let item = NetlabelRelease(id: "test", title: "Test", artist: "A", license: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
+        let track = NetlabelTrack(release: item, name: "test.flac", title: "Test", artist: "A", bytes: 242,
+                                  duration: 1, checksum: "5fc7836681f640a47a13ed163f71a087d7bf2035")
+        XCTAssertEqual(try Netlabels.validate(url, track: track), 1, accuracy: 0.001)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
+        var damaged = bytes; damaged[150] ^= 1; try damaged.write(to: url)
+        XCTAssertThrowsError(try Netlabels.validate(url, track: track))
+        try bytes.dropLast().write(to: url)
+        XCTAssertThrowsError(try Netlabels.validate(url, track: track))
+    }
+
+    func testExperienceAlbumSearchPreservesAlbumAndArtistIdentity() throws {
+        let songs = [Track(title: "Ciel", artist: "A", album: "Été", source: .local, location: "1"),
+                     Track(title: "Lune", artist: "A", album: "Été", source: .local, location: "2"),
+                     Track(title: "Mer", artist: "B", album: "Été", source: .local, location: "3"),
+                     Track(title: "Solo", artist: "C", source: .local, location: "4")]
+        XCTAssertEqual(LibraryBrowse.albums(songs, query: "").count, 2)
+        let results = LibraryBrowse.albums(songs, query: "lune ete")
+        XCTAssertEqual(results.count, 1)
+        XCTAssertEqual(results.first?.tracks.map(\.title), ["Ciel", "Lune"])
+    }
+
+    @MainActor func testExperienceEnqueueUsesStoredIdentityAcrossSearchAndRelaunch() {
+        let library = LibraryStore(inMemory: true), player = AudioPlayer(library: library)
+        let one = Track(title: "One", artist: "A", source: .invidious, location: "track000001")
+        var two = one; two.id = UUID()
+        player.enqueue(one); player.enqueue(two, next: true)
+        XCTAssertEqual(player.queue.map(\.id), [one.id])
+        XCTAssertEqual(library.savedQueue.compactMap { library.track($0)?.id }, [one.id])
+    }
+
+    func testLiveNetlabelsCatalogAndNativeFLACWithoutCredentials() async throws {
+        let items = try await Netlabels.search("Boogie Belgique")
+        let album = try XCTUnwrap(items.first { $0.id == "DWK217" })
+        let tracks = try await Netlabels.list(album)
+        let song = try XCTUnwrap(tracks.first { $0.name.hasSuffix("Forever_and_Ever.flac") })
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let local = try await Netlabels.download(song, directory: root)
+        XCTAssertEqual(local.source, .local)
+        XCTAssertEqual(local.duration, 350.09, accuracy: 0.1)
+        XCTAssertEqual(local.archivePage, album.page)
+    }
+
     func testReactiveProgressiveInterleavedPCMIsMeasuredWithoutChangingItsBytes() throws {
         let format = try XCTUnwrap(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 2, interleaved: true))
         let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)); buffer.frameLength = 1024

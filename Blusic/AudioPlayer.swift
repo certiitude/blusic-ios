@@ -435,8 +435,10 @@ final class AudioPlayer {
         let index = queue.firstIndex { $0.id == current?.id } ?? 0
         play(queue[max(0, index - 1)], preservingRadio: true)
     }
-    func enqueue(_ track: Track, next: Bool = false) {
-        guard track.id != current?.id else { library.notice = "Ce titre est déjà à l’écoute"; return }
+    func enqueue(_ requested: Track, next: Bool = false) {
+        let track = library.add(requested)
+        guard !PlaybackIdentity.matches(current, track) else { library.notice = "Ce titre est déjà à l’écoute"; return }
+        playedIDs.remove(track.id)
         queue.removeAll { $0.id == track.id }
         let index = (queue.firstIndex { $0.id == current?.id } ?? -1) + 1
         if next { queue.insert(track, at: min(index, queue.count)) } else { queue.append(track) }

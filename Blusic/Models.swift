@@ -23,6 +23,14 @@ struct Track: Identifiable, Codable, Equatable, Hashable, Sendable {
     var originInstance: URL?
     var musicCatalog: String?
     var artistID: String?
+    var archiveFile: String?
+    var archiveLicense: URL?
+
+    var archivePage: URL? {
+        guard musicCatalog == "netlabels", let id = archiveFile?.split(separator: "/").first,
+              String(id).range(of: #"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$"#, options: .regularExpression) != nil else { return nil }
+        return Netlabels.base.appendingPathComponent("details/\(id)")
+    }
 
     var isNative: Bool { [.bundled, .local, .remote, .invidious].contains(source) }
     var isYouTubeContent: Bool { source == .youtube || source == .invidious }
@@ -31,7 +39,7 @@ struct Track: Identifiable, Codable, Equatable, Hashable, Sendable {
     var sourceLabel: String {
         switch source {
         case .bundled: return "Original Soryn"
-        case .local: return "Sur cet iPhone"
+        case .local: return archivePage == nil ? "Sur cet iPhone" : "Internet Archive · sur cet iPhone"
         case .remote: return "Source HTTPS"
         case .youtube: return "YouTube"
         case .invidious: return musicCatalog == "youtube-music" ? "YouTube Music · audio en ligne" : "YouTube · audio en ligne"

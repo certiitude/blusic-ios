@@ -14,14 +14,13 @@ struct SettingsView: View {
     private let accents = ["blue", "violet", "rose", "mint", "orange", "white"]
 
     var body: some View {
-        @Bindable var library = library
         Form {
             Section {
                 HStack(spacing: 18) {
                     ZStack { RoundedRectangle(cornerRadius: 18).fill(.black).frame(width: 68, height: 68); BlusicMark().foregroundStyle(.white).frame(width: 48, height: 48) }
                     VStack(alignment: .leading, spacing: 5) {
                         Text("soryn.").font(.system(size: 29, weight: .bold, design: .rounded)).tracking(-1)
-                        Text("La musique. Rien d’autre.").font(.subheadline).foregroundStyle(.secondary)
+                        Text(library.settings.usesOfflinePlaybackOnly ? "Lecture hors ligne" : "Lecture en ligne et hors ligne").font(.subheadline).foregroundStyle(.secondary)
                     }
                 }.padding(.vertical, 8)
             }.listRowBackground(Color.clear)
@@ -32,21 +31,41 @@ struct SettingsView: View {
                     Text("HQ · Opus natif VBR").tag("opus")
                 }
                     .accessibilityIdentifier("audio-high-quality")
-            } header: { Text("Qualité audio") } footer: {
-                Text("Opus : flux original YouTube 251, souvent autour de 120–160 kbit/s VBR selon le morceau, sans réencodage. Préparé en CAF par copie des paquets pour le lecteur natif iPhone. Le débit moyen obtenu est affiché ; 160 kbit/s n’est pas garanti. Si l’Opus est inaccessible, le lecteur signale « Secours AAC ». S’applique aux prochaines lectures et aux nouveaux téléchargements.")
+            } header: { Text("YouTube Music") } footer: {
+                Text("Opus conserve les paquets d’origine à débit variable. Le lecteur indique le débit moyen ou « Secours AAC ». Ce choix ne modifie ni tes FLAC ni les anciens téléchargements.")
             }
-            Section("Ton univers") {
+            Section {
+                NavigationLink { SoundSettingsView() } label: { Label("Son et effets", systemImage: "slider.horizontal.3") }
+                NavigationLink { Form { playback }.navigationTitle("Lecture") } label: { Label("Lecture et transitions", systemImage: "play.circle") }
+                NavigationLink { Form { appearance }.navigationTitle("Apparence") } label: { Label("Apparence et fond rythmé", systemImage: "paintpalette") }
+                NavigationLink { Form { sources }.navigationTitle("Sources audio") } label: { Label("Sources audio", systemImage: "antenna.radiowaves.left.and.right") }
+            }
+            collection
+        }
+        .navigationTitle("Réglages").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Terminé") { dismiss() } } }
+        .onAppear {
+            instanceAddress = library.settings.invidiousAddress
+            relayAddress = library.settings.youtubeiRelayAddress ?? ""
+            relayKey = RelayKeychain.read(server: relayAddress) ?? ""
+        }
+        .sheet(isPresented: $sharing) { if let exportURL { ShareSheet(items: [exportURL]) } }
+    }
+
+    @ViewBuilder private var appearance: some View {
+        @Bindable var library = library
+            Section("Interface") {
                 Picker("Apparence", selection: $library.settings.appearance) {
                     Text("Sombre").tag("dark"); Text("Claire").tag("light"); Text("Système").tag("system")
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Couleur d’accent")
-                    HStack(spacing: 15) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 2)]) {
                         ForEach(accents, id: \.self) { accent in
                             Button { library.settings.accent = accent; library.haptic() } label: {
                                 Circle().fill(color(accent)).frame(width: 32, height: 32)
                                     .overlay { if library.settings.accent == accent { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(accent == "white" ? Palette.background : .black.opacity(0.65)) } }
-                            }.buttonStyle(.plain).accessibilityLabel("Accent \(accent)").accessibilityAddTraits(library.settings.accent == accent ? .isSelected : [])
+                            }.frame(width: 44, height: 44).buttonStyle(.plain).accessibilityLabel("Accent \(accent)").accessibilityAddTraits(library.settings.accent == accent ? .isSelected : [])
                         }
                     }
                 }.padding(.vertical, 7)
@@ -59,6 +78,9 @@ struct SettingsView: View {
                 Toggle("Retours haptiques", isOn: $library.settings.haptics)
                 Toggle("Listes compactes", isOn: $library.settings.compactRows)
             }
+    }
+    @ViewBuilder private var playback: some View {
+        @Bindable var library = library
             Section("Écoute") {
                 Toggle("AutoMix · transitions intelligentes", isOn: Binding(get: { library.settings.usesAutoMix }, set: { library.settings.autoMixEnabled = $0 }))
                     .accessibilityIdentifier("audio-automix")
@@ -66,7 +88,7 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Lecture hors ligne uniquement", isOn: Binding(get: { library.settings.usesOfflinePlaybackOnly }, set: { library.settings.offlinePlaybackOnly = $0 }))
                     .accessibilityIdentifier("offline-playback-only")
-                Text("La lecture utilise uniquement les téléchargements et tes fichiers locaux, sans demander un nouveau flux audio. Recherche, pochettes et synchronisation restent indépendantes. Les téléchargements manuels restent possibles.")
+                Text("La recherche et la lecture se limitent à tes titres disponibles. Les téléchargements manuels et la synchronisation restent indépendants.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Normalisation audio", isOn: Binding(get: { library.settings.usesAudioNormalization }, set: { library.settings.audioNormalization = $0 }))
                     .accessibilityIdentifier("audio-normalization")
@@ -82,11 +104,12 @@ struct SettingsView: View {
                         Text("Le titre précédent continue pendant la préparation du suivant, puis leurs volumes se croisent. Une source indisponible peut empêcher le chevauchement.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                NavigationLink { SoundSettingsView() } label: { Label("Égaliseur, vitesse et tonalité", systemImage: "slider.horizontal.3") }
                 Toggle("Retrouver la file au lancement", isOn: $library.settings.restoreQueue)
                 Text("Lecture native en arrière-plan, commandes sur l’écran verrouillé, Bluetooth et AirPlay. Import WAV, ALAC, FLAC, AIFF, AAC et MP3 non protégés, selon le décodage pris en charge par iOS.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+    }
+    @ViewBuilder private var sources: some View {
             Section("Sources audio") {
                 Picker("Accès à l’audio", selection: Binding(get: { library.settings.audioSourceMode }, set: { library.settings.onlineAudioMode = $0 })) {
                     Text("Automatique · accès le plus rapide").tag("auto")
@@ -162,7 +185,9 @@ struct SettingsView: View {
                 if let relayStatus { Text(relayStatus).font(.caption).foregroundStyle(.secondary) }
                 Text("Le relais utilise youtubei.js et vérifie le fichier complet avant de relayer l’audio au lecteur natif. L’IPA contient un accès application, copié dans le trousseau et exclu des sauvegardes JSON ; elle ne contient ni la clé d’administration Render ni la clé maître du serveur. Le fournisseur peut encore refuser certains titres.").font(.caption).foregroundStyle(.secondary)
             }
-            Section("Ta bibliothèque") {
+    }
+    @ViewBuilder private var collection: some View {
+            Section("Bibliothèque") {
                 NavigationLink { SorynAccountView() } label: { Label("Compte facultatif · synchronisation Internet", systemImage: "person.crop.circle") }
                 NavigationLink { SorynSyncView() } label: { Label("Synchroniser avec Windows", systemImage: "desktopcomputer.and.iphone") }
                 NavigationLink { DownloadsView() } label: { Label("Téléchargements hors ligne", systemImage: "arrow.down.circle") }
@@ -176,24 +201,16 @@ struct SettingsView: View {
             }
             Section("À propos") {
                 NavigationLink("Confidentialité et sources") { privacy }
-                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.10.0")
-                Text("Fait pour écouter. Pas pour te distraire.").font(.caption).foregroundStyle(.secondary)
+                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
             }
-        }
-        .navigationTitle("À ton image").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Terminé") { dismiss() } } }
-        .onAppear {
-            instanceAddress = library.settings.invidiousAddress
-            relayAddress = library.settings.youtubeiRelayAddress ?? ""
-            relayKey = RelayKeychain.read(server: relayAddress) ?? ""
-        }
-        .sheet(isPresented: $sharing) { if let exportURL { ShareSheet(items: [exportURL]) } }
     }
     private func color(_ accent: String) -> Color { var settings = AppSettings(); settings.accent = accent; return settings.color }
     private var privacy: some View {
         List {
             Section("Sur ton iPhone") { Text("Le compte Soryn reste facultatif. Aucune publicité ajoutée ni outil de mesure d’audience. Fichiers, favoris, réglages, paroles et historique sont enregistrés dans le conteneur de l’application. Les sauvegardes iCloud de l’iPhone peuvent les inclure selon tes réglages système. La synchronisation Windows est facultative, locale et chiffrée ; ses détails sont affichés dans Synchroniser avec Windows. Si tu connectes un compte, la bibliothèque de métadonnées est aussi synchronisée par HTTPS avec le service de comptes Soryn ; les fichiers audio ne sont pas transférés. La session est conservée dans le trousseau. Se déconnecter ou supprimer son compte ne supprime pas la bibliothèque locale.") }
             Section("Connexions externes") {
+                Text("Netlabels est un catalogue séparé. À son ouverture, les recherches et les demandes de pochettes sont envoyées à Internet Archive. Un téléchargement enregistre le FLAC, la référence de publication et sa licence sur l’iPhone. Les recherches YouTube Music ne sont pas envoyées à Internet Archive.")
+                Link("Internet Archive · Netlabels", destination: URL(string: "https://archive.org/details/netlabels")!)
                 Text("La recherche de chansons transmet la requête à music.youtube.com, sans connexion au compte Google. L’accès audio direct transmet l’identifiant de chanson à www.youtube.com avec un contexte de client iOS, puis lit un flux HTTPS Google. Le mode automatique peut aussi contacter l’instance Invidious choisie ; le mode direct n’utilise pas ce relais pour la lecture. Les imports YouTube utilisent Invidious. En cas de panne du relais, le secours consulte api.invidious.io et peut contacter d’autres instances publiques. Les pochettes peuvent contacter Google. Les fichiers validés sont mis en cache, avec une expiration de 24 heures pour la qualité normale ou de 10 minutes pour un flux bas débit. Une recherche de paroles transmet le titre et l’artiste à LRCLIB. Le lecteur vidéo officiel n’est ouvert que sur demande depuis le menu d’un titre.")
                 Text("Le résolveur embarqué, notamment le mode Opus, prépare l’audio sur l’iPhone en contactant YouTube et les services Google d’attestation et de diffusion. Il utilise des contextes anonymes Android ou Web et une session éphémère, pas les cookies de ton compte Google ou de Safari. Le moteur WebKit ne lit aucune vidéo : seuls les octets audio validés vont au lecteur natif. Le relais AAC configuré peut servir de secours si l’Opus est indisponible.")
                 Text("La radio transmet l’identifiant du morceau de départ à YouTube Music pour obtenir des chansons apparentées. Le classement selon tes favoris et tes écoutes se fait localement ; les titres écartés sont mémorisés sur cet iPhone. AutoMix analyse les fichiers audio sur l’appareil et conserve un cache local de rythme et de silences. Aucune analyse PCM, grille rythmique ou liste de goûts n’est envoyée à un service d’IA.")

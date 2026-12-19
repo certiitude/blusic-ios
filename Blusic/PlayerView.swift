@@ -30,18 +30,24 @@ struct PlayerView: View {
                   ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
                         Capsule().fill(.white.opacity(0.28)).frame(width: 36, height: 5).padding(.top, 12)
-                        header.padding(.top, 10).padding(.bottom, 18)
+                        header.padding(.top, 6).padding(.bottom, 12)
                         if let track = player.current {
-                            let size = min(geometry.size.width - 64, max(160, geometry.size.height * 0.30))
+                            let size = min(geometry.size.width - 62, max(150, geometry.size.height - 466))
                             Group {
-                                    ArtworkView(track: track, size: size, radius: library.settings.artworkRadius + 5)
+                                    ArtworkView(track: track, size: size, radius: library.settings.artworkRadius)
+                                        .overlay(RoundedRectangle(cornerRadius: library.settings.artworkRadius).stroke(.white.opacity(0.14), lineWidth: 0.7))
                                         .shadow(color: .black.opacity(0.3), radius: 25, y: 17)
-                                        .scaleEffect(player.isPlaying || !library.settings.animateArtwork ? 1 : 0.91)
+                                        .scaleEffect(player.isPlaying || !library.settings.animateArtwork || reduceMotion ? 1 : 0.92)
                                         .animation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.8), value: player.isPlaying)
+                                        .id(track.id).transition(.opacity)
+                                        .accessibilityHidden(false)
+                                        .accessibilityLabel("Pochette de \(track.title)")
+                                        .accessibilityAction(named: "Ajouter ou retirer des favoris") { library.toggleFavorite(track) }
+                                        .onTapGesture(count: 2) { library.toggleFavorite(track) }
                                         .frame(maxWidth: .infinity).frame(height: size + 20)
-                            }.padding(.bottom, 20)
+                            }.animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: track.id).padding(.bottom, 10)
 
-                            metadata(track).padding(.bottom, 17)
+                            metadata(track).padding(.bottom, 2)
                             if player.isLoading {
                                 VStack(spacing: 8) {
                                     if let fraction = player.loadingProgress { ProgressView(value: fraction).tint(.white) }
@@ -58,15 +64,28 @@ struct PlayerView: View {
                                     Button("Réessayer") { player.play(track) }.font(.caption.bold())
                                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 14)
                             }
-                            progress.padding(.bottom, 12)
-                            transport.padding(.bottom, 16)
+                            progress.padding(.bottom, 8)
+                            transport.padding(.bottom, 12)
                             HStack(spacing: 12) {
                                 Image(systemName: "speaker.fill").font(.system(size: 11))
                                 Slider(value: Binding(get: { Double(library.settings.volume) }, set: { library.settings.volume = Float($0) }), in: 0...1)
                                     .tint(.white.opacity(0.75)).accessibilityLabel("Volume du lecteur")
                                 Image(systemName: "speaker.wave.3.fill").font(.system(size: 13))
-                            }.foregroundStyle(.white.opacity(0.5)).padding(.horizontal, 7).padding(.bottom, 19)
+                            }.foregroundStyle(.white.opacity(0.72)).padding(.horizontal, 7).padding(.bottom, 12)
                             tools
+                            if !player.shuffle, player.repeatMode != .one, !player.stopAtEnd, let next = player.queueTimeline.upcoming.first {
+                                Button { mode = "queue" } label: {
+                                    HStack(spacing: 12) {
+                                        ArtworkView(track: next, size: 38, radius: 8)
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text("À SUIVRE").font(.caption2.bold()).tracking(1).foregroundStyle(.white.opacity(0.7))
+                                            Text("\(next.title) · \(next.subtitle)").font(.subheadline.weight(.medium)).lineLimit(1)
+                                        }
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "chevron.right").font(.caption)
+                                    }.padding(.vertical, 12).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                            }
                             if let deadline = player.sleepDeadline {
                                 HStack(spacing: 6) {
                                     Image(systemName: "moon.zzz.fill")
@@ -122,10 +141,12 @@ struct PlayerView: View {
             IconButton(symbol: "chevron.down", label: "Fermer le lecteur") { dismiss() }
             Spacer()
             VStack(spacing: 5) {
-                Text(mode == "lyrics" ? "CHAQUE MOT COMPTE" : mode == "queue" ? "LA SUITE DU VOYAGE" : "À L’ÉCOUTE")
-                    .font(.system(size: 9, weight: .bold)).tracking(2)
-                Text(player.current?.album.isEmpty == false ? player.current!.album : "Ta musique, simplement")
-                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                Text(mode == "lyrics" ? "PAROLES" : mode == "queue" ? "FILE D’ATTENTE" : player.radio.active ? "RADIO" : "À L’ÉCOUTE")
+                    .font(.caption2.bold()).tracking(1.5).lineLimit(1)
+                if let track = player.current {
+                    Text(track.album.isEmpty ? track.sourceLabel : track.album)
+                        .font(.caption).foregroundStyle(.white.opacity(0.76)).lineLimit(1)
+                }
             }
             Spacer()
             Menu {
@@ -145,26 +166,27 @@ struct PlayerView: View {
     }
     private func metadata(_ track: Track) -> some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 7) {
-                Text(track.title).font(.title2.bold()).tracking(-0.5).lineLimit(2)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(track.title).font(.system(.title2, design: .rounded, weight: .bold)).tracking(-0.5).lineLimit(2)
                 Button {
                     if let artistID = track.artistID { library.requestedArtist = MusicArtist(id: artistID, name: track.subtitle) }
                 } label: {
-                    Text(track.subtitle).font(.system(size: 17)).foregroundStyle(.white.opacity(0.58)).lineLimit(1)
+                    Text(track.subtitle).font(.body).foregroundStyle(.white.opacity(0.76)).lineLimit(1)
                 }.buttonStyle(.plain).disabled(track.artistID == nil)
-                HStack(spacing: 5) {
-                    Image(systemName: library.downloads.isAvailable(track) ? "checkmark.circle" : "waveform")
-                    Text(player.formatLabel.isEmpty ? track.sourceLabel : player.formatLabel)
-                    if player.loopB != nil { Text("· BOUCLE A–B") }
-                }.font(.caption2).foregroundStyle(.white.opacity(0.6)).lineLimit(2).padding(.top, 3)
                 Button { showDetails = true } label: {
-                    Label(player.isTransitioning ? (library.settings.usesAutoMix ? "Transition AutoMix" : "Fondu en cours") : player.radio.active ? "Radio personnalisée · détails" : "Détails audio", systemImage: "info.circle")
-                        .font(.caption).foregroundStyle(.white.opacity(0.7)).frame(minHeight: 32)
-                }.buttonStyle(.plain)
+                    HStack(spacing: 6) {
+                        Image(systemName: "waveform")
+                        Text(player.isTransitioning ? (library.settings.usesAutoMix ? "Transition AutoMix" : "Fondu en cours") : player.formatLabel.isEmpty ? track.sourceLabel : player.formatLabel)
+                        if player.loopB != nil { Text("· A–B") }
+                        Image(systemName: "chevron.right").font(.caption2)
+                    }.font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.87)).lineLimit(2)
+                        .multilineTextAlignment(.leading).padding(.horizontal, 11).padding(.vertical, 6)
+                        .background(.white.opacity(0.1), in: Capsule()).frame(minHeight: 44)
+                }.buttonStyle(.plain).accessibilityHint("Afficher les détails audio")
             }
             Spacer(minLength: 0)
-            IconButton(symbol: library.isFavorite(track) ? "heart.fill" : "heart", label: "Favori") { library.toggleFavorite(track) }
-                .foregroundStyle(library.isFavorite(track) ? library.settings.color : .white.opacity(0.8))
+            IconButton(symbol: library.isFavorite(track) ? "heart.fill" : "heart", label: library.isFavorite(track) ? "Retirer des favoris" : "Ajouter aux favoris") { library.toggleFavorite(track) }
+                .foregroundStyle(library.isFavorite(track) ? Color.pink : Color.white).background(.white.opacity(0.12), in: Circle())
         }
     }
     private var progress: some View {
@@ -202,7 +224,8 @@ struct PlayerView: View {
             Spacer()
             IconButton(symbol: "list.bullet", label: "File d’attente") { mode = mode == "queue" ? "artwork" : "queue" }
                 .background(mode == "queue" ? .white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 13))
-        }.foregroundStyle(.white.opacity(0.7))
+        }.foregroundStyle(.white.opacity(0.88)).padding(.horizontal, 12).padding(.vertical, 3)
+            .background(.white.opacity(0.09), in: Capsule())
     }
     private var queueLayout: some View {
         VStack(spacing: 0) {
@@ -262,7 +285,7 @@ private struct PlaybackProgressView: View {
                 Text((scrubbing ? scrubPosition : player.position).clock)
                 Spacer()
                 Text("−" + max(0, player.duration - (scrubbing ? scrubPosition : player.position)).clock)
-            }.font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.4))
+            }.font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75))
         }
         .onChange(of: player.current?.id) { _, _ in scrubbing = false; scrubTrackID = nil }
     }
@@ -279,9 +302,15 @@ private struct PlaybackDetailsView: View {
                     LabeledContent("Titre", value: track.title)
                     LabeledContent("Artiste", value: track.subtitle)
                     Label(library.downloads.isAvailable(track) ? "Disponible hors ligne" : "Connexion nécessaire", systemImage: library.downloads.isAvailable(track) ? "checkmark.circle.fill" : "network")
+                    if let page = track.archivePage {
+                        Link("Internet Archive · publication", destination: page)
+                        if let url = track.archiveLicense, let license = Netlabels.license(url.absoluteString) {
+                            Link("Licence Creative Commons", destination: license)
+                        }
+                    }
                 }
             }
-            Section("Le son, sans promesses inventées") {
+            Section("Format et lecture") {
                 Text(player.formatLabel.isEmpty ? "Format en cours de détection" : player.formatLabel)
                 if let latency = player.firstAudioLatency { LabeledContent("Démarrage mesuré", value: String(format: "%.1f s", latency)) }
                 if let status = player.normalizationMessage { Text(status) }

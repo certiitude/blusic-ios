@@ -182,6 +182,7 @@ final class LibraryStore {
         updated.source = replacement.source; updated.location = replacement.location
         updated.duration = replacement.duration; updated.artworkURL = replacement.artworkURL
         updated.album = replacement.album; updated.artistID = replacement.artistID; updated.musicCatalog = replacement.musicCatalog
+        updated.archiveFile = replacement.archiveFile; updated.archiveLicense = replacement.archiveLicense
         tracks[index] = updated
     }
     func nativeURL(for track: Track) -> URL? {

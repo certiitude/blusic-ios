@@ -3,6 +3,7 @@ import SwiftUI
 struct SearchView: View {
     @Environment(LibraryStore.self) private var library
     @Environment(AudioPlayer.self) private var player
+    @Environment(\.dynamicTypeSize) private var typeSize
     @FocusState private var focused: Bool
     @State private var query = {
         #if DEBUG
@@ -32,9 +33,7 @@ struct SearchView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 22) {
-                PageTitle(eyebrow: "Une envie, un son", title: "Trouve ton prochain favori.", subtitle: "Un titre, un artiste, une nouvelle direction.")
-                searchField
+            LazyVStack(alignment: .leading, spacing: 14) {
                 if offline {
                     Label("Mode hors ligne · recherche dans les titres disponibles", systemImage: "checkmark.circle.fill")
                         .font(.caption).foregroundStyle(library.settings.color)
@@ -43,8 +42,10 @@ struct SearchView: View {
                         Text("Catalogue").tag("Catalogue"); Text("Bibliothèque").tag("Bibliothèque")
                     }.pickerStyle(.segmented)
                 }
-                if !local {
-                    HStack(spacing: 8) { ForEach(SearchCategory.allCases, id: \.self) { value in FilterPill(title: value.rawValue, selected: category == value) { category = value } } }
+                if !local && !SearchTerms.clean(query).isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) { ForEach(SearchCategory.allCases, id: \.self) { value in FilterPill(title: value.rawValue, selected: category == value) { category = value } } }
+                    }
                 }
                 if SearchTerms.clean(query).isEmpty { suggestions }
                 else if !local && search.loading {
@@ -58,7 +59,13 @@ struct SearchView: View {
                 } else {
                     songResults
                 }
-            }.pagePadding().padding(.top, 24).padding(.bottom, 28)
+            }.pagePadding().padding(.top, 8).padding(.bottom, 28)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 12) {
+                if !focused && query.isEmpty { PageHeading(title: "Recherche") }
+                searchField
+            }.pagePadding().padding(.vertical, 10).background(.thinMaterial)
         }
         .scrollDismissesKeyboard(.interactively)
         .task(id: searchKey) {
@@ -80,10 +87,12 @@ struct SearchView: View {
                 Button { query = ""; focused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 52) }
                     .accessibilityLabel("Effacer la recherche")
             }
-        }.padding(.leading, 16).padding(.trailing, query.isEmpty ? 16 : 0).frame(minHeight: 56).surface(radius: 18)
+        }.padding(.leading, 16).padding(.trailing, query.isEmpty ? 16 : 0).frame(minHeight: 52).surface(radius: 18)
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(focused ? library.settings.color : .clear, lineWidth: 1.5))
     }
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 24) {
+            if !local { NetlabelsLink() }
             if !history.terms.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -104,21 +113,24 @@ struct SearchView: View {
             }
             if local {
                 let localTracks = localResults
-                SectionHeading(title: "Tout est déjà chez toi", subtitle: "Recherche aussi par album. Les accents et l’ordre des mots ne bloquent pas la recherche.")
-                ForEach(Array((offline ? localTracks : library.recentTracks).prefix(6))) { track in
+                SectionHeading(title: offline ? "Hors ligne" : "Dans ta bibliothèque")
+                ForEach(Array(localTracks.prefix(8))) { track in
                     TrackRow(track: track, context: localTracks)
                 }
             } else {
-                SectionHeading(title: "Suis ton envie", subtitle: "Quelques portes d’entrée, pas des recommandations inventées.")
+                SectionHeading(title: "Par style")
                 let genres = [("Électronique", "waveform", Color.indigo), ("Jazz", "pianokeys", Color.orange), ("Rap français", "mic.fill", Color.pink), ("Indie", "guitars.fill", Color.mint), ("Piano", "pianokeys", Color.blue), ("Soul", "sparkles", Color.purple)]
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize >= .xxLarge ? 260 : 135), spacing: 12)], spacing: 12) {
                     ForEach(genres, id: \.0) { genre, symbol, color in
-                        Button { select(genre) } label: {
-                            VStack(alignment: .leading, spacing: 20) {
-                                Image(systemName: symbol).font(.title2).foregroundStyle(color)
-                                Text(genre).font(.headline).foregroundStyle(.primary)
-                            }.frame(maxWidth: .infinity, minHeight: 90, alignment: .leading).padding(17)
-                                .background(LinearGradient(colors: [color.opacity(0.16), Palette.surface], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+                        Button { category = .songs; select(genre) } label: {
+                            Text(genre).font(.system(.headline, design: .rounded, weight: .bold)).foregroundStyle(.white)
+                                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 76, alignment: .bottomLeading)
+                                .padding(14).background(alignment: .topTrailing) {
+                                    Image(systemName: symbol).font(.system(size: 74, weight: .heavy))
+                                        .rotationEffect(.degrees(-18)).offset(x: 10, y: -8).foregroundStyle(.white.opacity(0.22))
+                                }
+                                .background(LinearGradient(colors: [color, color.opacity(0.28)], startPoint: .topTrailing, endPoint: .bottomLeading))
+                                .background(Color.black).clipShape(RoundedRectangle(cornerRadius: 20))
                         }.buttonStyle(.plain)
                     }
                 }
@@ -130,7 +142,7 @@ struct SearchView: View {
         if tracks.isEmpty {
             EmptyState(symbol: "magnifyingglass", title: "Pas encore trouvé", message: local ? "Essaie un autre mot ou ajoute de la musique à ta bibliothèque." : "Essaie un titre plus court ou le nom de l’artiste.")
         } else {
-            SectionHeading(title: "\(tracks.count) titres", subtitle: local ? "Dans ta musique" : "Chansons YouTube Music")
+            SectionHeading(title: "\(tracks.count) titre\(tracks.count == 1 ? "" : "s")", subtitle: local ? "Dans ta musique" : "YouTube Music")
             ForEach(tracks) { track in
                 TrackRow(track: track, context: tracks) { history.record(query); focused = false; player.play(track, in: tracks) }
             }

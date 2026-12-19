@@ -4,11 +4,34 @@ import ImageIO
 
 enum Palette {
     static let background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.035, green: 0.043, blue: 0.055, alpha: 1)
-        : UIColor(red: 0.957, green: 0.965, blue: 0.98, alpha: 1) })
+        ? UIColor(red: 0.027, green: 0.027, blue: 0.045, alpha: 1)
+        : UIColor(red: 0.963, green: 0.96, blue: 0.978, alpha: 1) })
     static let surface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.073, green: 0.084, blue: 0.105, alpha: 1) : .white })
+        ? UIColor(red: 0.092, green: 0.092, blue: 0.125, alpha: 1) : .white })
     static let line = Color.primary.opacity(0.07)
+}
+
+struct PageBackdrop: View {
+    @Environment(LibraryStore.self) private var library
+    var body: some View {
+        ZStack {
+            Palette.background
+            RadialGradient(colors: [library.settings.color.opacity(0.16), .clear],
+                           center: .topLeading, startRadius: 0, endRadius: 440)
+        }.ignoresSafeArea().allowsHitTesting(false)
+    }
+}
+
+struct PageHeading: View {
+    var title: String
+    var detail: String? = nil
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(.largeTitle, design: .rounded, weight: .bold)).tracking(-1.1)
+                .accessibilityAddTraits(.isHeader)
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
 enum ArtworkURL {
@@ -201,28 +224,14 @@ struct SectionHeading: View {
     var subtitle: String? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 23, weight: .bold)).tracking(-0.5)
-            if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
+            Text(title).font(.system(.title2, design: .rounded, weight: .bold)).tracking(-0.45).accessibilityAddTraits(.isHeader)
+            if let subtitle, !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-struct PageTitle: View {
-    var eyebrow: String
-    var title: String
-    var subtitle: String
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(eyebrow.uppercased()).font(.caption2.weight(.bold)).tracking(2).foregroundStyle(.secondary)
-            Text(title).font(.largeTitle.bold()).tracking(-1).accessibilityAddTraits(.isHeader)
-            Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 struct FilterPill: View {
-    @Environment(LibraryStore.self) private var library
     var title: String
     var symbol: String? = nil
     var selected = false
@@ -233,9 +242,9 @@ struct FilterPill: View {
                 if let symbol { Image(systemName: symbol) }
                 Text(title)
             }.font(.subheadline.weight(.semibold)).padding(.horizontal, 15).frame(minHeight: 44)
-                .foregroundStyle(selected ? library.settings.color : .secondary)
-                .background(selected ? library.settings.color.opacity(0.12) : Palette.surface, in: Capsule())
-                .overlay(Capsule().stroke(selected ? library.settings.color.opacity(0.35) : Palette.line, lineWidth: 1))
+                .foregroundStyle(selected ? Palette.background : Color.primary)
+                .background(selected ? Color.primary : Palette.surface, in: Capsule())
+                .overlay(Capsule().stroke(Palette.line, lineWidth: 1))
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -258,7 +267,7 @@ struct LibrarySearchField: View {
 struct MusicShelf: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(LibraryStore.self) private var library
-    @ScaledMetric(relativeTo: .body) private var cardWidth = 148.0
+    @ScaledMetric(relativeTo: .body) private var cardWidth = 154.0
     var title: String
     var subtitle: String
     var tracks: [Track]
@@ -271,25 +280,30 @@ struct MusicShelf: View {
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                         VStack(alignment: .leading, spacing: 9) {
                             Button { player.play(track, in: tracks) } label: {
-                                ArtworkView(track: track, size: min(200, cardWidth), radius: 18)
+                                ArtworkView(track: track, size: min(200, cardWidth), radius: library.settings.artworkRadius)
                                     .overlay(alignment: .bottomTrailing) {
-                                        Image(systemName: "play.fill").font(.caption.bold()).foregroundStyle(.white)
-                                            .frame(width: 32, height: 32).background(.black.opacity(0.5), in: Circle()).padding(10)
+                                        if ranked {
+                                            Text("\(index + 1)").font(.system(.title, design: .rounded, weight: .black))
+                                                .foregroundStyle(.white).shadow(color: .black, radius: 5).padding(10)
+                                        } else if PlaybackIdentity.matches(player.current, track) {
+                                            Image(systemName: "waveform").foregroundStyle(.white)
+                                                .frame(width: 34, height: 34).background(.black.opacity(0.6), in: Circle()).padding(10)
+                                        }
                                     }
                             }.buttonStyle(.plain).accessibilityLabel("Écouter \(track.title), \(track.subtitle)")
                             HStack(alignment: .top, spacing: 2) {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text((ranked ? "\(index + 1). " : "") + track.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                    Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                                     Text(track.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                                 Menu { TrackActions(track: track) } label: {
-                                    Image(systemName: "ellipsis").frame(width: 28, height: 44).contentShape(Rectangle())
+                                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
                                 }.tint(.secondary).accessibilityLabel("Options pour \(track.title)")
                             }
                         }.frame(width: min(200, cardWidth), alignment: .leading)
                     }
-                }.padding(.bottom, 2)
-            }
+                }.scrollTargetLayout().padding(.bottom, 2)
+            }.scrollTargetBehavior(.viewAligned).scrollClipDisabled()
         }
     }
 }
@@ -320,14 +334,14 @@ struct TrackRow: View {
                             if track.source == .unresolved || track.source == .catalogReference { Image(systemName: "link.badge.plus").accessibilityLabel("Source à associer") }
                             if library.downloads.isAvailable(track) { Image(systemName: "checkmark.circle.fill").accessibilityLabel("Disponible hors ligne") }
                             else if track.isYouTubeContent { Image(systemName: track.source == .invidious ? "network" : "play.rectangle").accessibilityLabel(track.sourceLabel) }
-                        }.font(.system(size: 12)).foregroundStyle(.secondary)
+                        }.font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             Menu {
                 TrackActions(track: track)
-            } label: { Image(systemName: "ellipsis").frame(width: 40, height: 44).contentShape(Rectangle()) }
+            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .tint(.secondary).accessibilityLabel("Options pour \(track.title)")
         }
         .padding(.vertical, library.settings.compactRows ? 4 : 6)
@@ -369,6 +383,11 @@ struct TrackActions: View {
         if track.isYouTubeContent, let url = URL(string: "https://\(track.musicCatalog == "youtube-music" ? "music.youtube.com" : "www.youtube.com")/watch?v=\(track.location)") {
             Button { player.openOfficialPlayer(for: track) } label: { Label("Ouvrir le lecteur officiel", systemImage: "play.rectangle") }
             ShareLink(item: url) { Label("Partager", systemImage: "square.and.arrow.up") }
+        } else if let page = track.archivePage {
+            ShareLink(item: page) { Label("Partager la publication", systemImage: "square.and.arrow.up") }
+            if let value = track.archiveLicense, let license = Netlabels.license(value.absoluteString) {
+                Link("Licence Creative Commons", destination: license)
+            }
         } else if track.source == .local, let url = library.nativeURL(for: track) {
             ShareLink(item: url) { Label("Partager le fichier", systemImage: "square.and.arrow.up") }
         }

@@ -36,7 +36,7 @@ permissions:
 jobs:
   ios:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
@@ -169,6 +169,11 @@ jobs:
           -only-testing:BlusicTests/BlusicTests/testExperienceQueueEditingProtectsCurrentAndKeepsPreviousOrder
           -only-testing:BlusicTests/BlusicTests/testExperienceQueueTimelineHandlesEmptyMissingAndLastCurrent
           -only-testing:BlusicTests/BlusicTests/testExperienceOfflineArtworkDoesNotStartNetworkRequests
+          -only-testing:BlusicTests/BlusicTests/testNetlabelsFiltersLicensesAndKeepsQueriesSeparate
+          -only-testing:BlusicTests/BlusicTests/testNetlabelsRejectsRestrictedAndLossyDerivatives
+          -only-testing:BlusicTests/BlusicTests/testNetlabelsNativeFLACDecodePreservesBytesAndRejectsDamage
+          -only-testing:BlusicTests/BlusicTests/testExperienceAlbumSearchPreservesAlbumAndArtistIdentity
+          -only-testing:BlusicTests/BlusicTests/testExperienceEnqueueUsesStoredIdentityAcrossSearchAndRelaunch
           -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
       - name: Export listening experience results
         if: ${{ !cancelled() && hashFiles('build/SorynExperienceTests.xcresult/Info.plist') != '' }}
@@ -299,9 +304,27 @@ jobs:
             build/SorynNetworkTests.xcresult
             build/network-summary.json
           retention-days: 7
+  layouts:
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select a fresh simulator independent of the audio tests
+        run: python3 tools/select_simulator.py >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate the bundled resolver and notices
+        working-directory: native-resolver
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+      - name: Build the standalone simulator app
+        run: >-
+          xcodebuild build -project Blusic.xcodeproj -scheme Blusic -configuration Debug
+          -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath build/DerivedData
       - name: Capture native layouts on large and compact iPhones
-        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 10
+        timeout-minutes: 18
         run: >-
           python3 tools/capture_simulator.py --device "$SIMULATOR_ID"
           --app build/DerivedData/Build/Products/Debug-iphonesimulator/Blusic.app

@@ -9,10 +9,21 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import tempfile
 import time
 
 
 def run(*args, capture=False, check=True, timeout=60):
+    if capture and args[0] == "launch":
+        # A simulator child can inherit a pipe and keep communicate() waiting
+        # for EOF even after simctl exits. Wait for simctl itself and read its
+        # output from a file instead. A hung command still raises TimeoutExpired.
+        with tempfile.TemporaryFile(mode="w+t") as log:
+            result = subprocess.run(["xcrun", "simctl", *args], check=check, text=True,
+                                    stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
+            log.seek(0)
+            result.stdout = log.read()
+            return result
     return subprocess.run(["xcrun", "simctl", *args], check=check, text=True,
                           stdout=subprocess.PIPE if capture else None, stderr=subprocess.PIPE if capture else None,
                           timeout=timeout)
@@ -126,6 +137,7 @@ def main():
                        ("queue", ["--blusic-preview-player", "--blusic-queue"], 3),
                        ("lyrics", ["--blusic-preview-player", "--blusic-lyrics"], 3),
                        ("sound", ["--blusic-preview-sound"], 3),
+                       ("settings", ["--blusic-preview-settings"], 3),
                        ("library-light", ["--blusic-screen=library", "--blusic-light"], 3),
                        ("search-large-text", ["--blusic-screen=search", "--blusic-large-text"], 3)]
         for screen, launch_args, wait in screens:

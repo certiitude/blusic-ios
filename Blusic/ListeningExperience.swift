@@ -135,6 +135,34 @@ enum LibrarySort: String, CaseIterable {
     case added = "Ajouts récents", title = "Titre", artist = "Artiste"
 }
 enum LibraryBrowse {
+    struct Album: Identifiable {
+        struct Key: Hashable { let artist: String; let title: String }
+        let id: Key
+        let title: String
+        let artist: String
+        let tracks: [Track]
+    }
+
+    /// Keep the full album when one song matches; never join two artists'
+    /// identically titled releases or invent an album from an import placeholder.
+    static func albums(_ tracks: [Track], query: String) -> [Album] {
+        let releases = Dictionary(grouping: tracks.filter {
+            !SearchTerms.key($0.album).isEmpty && $0.album != "Fichiers importés"
+        }) { Album.Key(artist: SearchTerms.key($0.artist), title: SearchTerms.key($0.album)) }
+        let words = SearchTerms.key(query).split(separator: " ")
+        return releases.compactMap { key, songs -> Album? in
+            guard let first = songs.first else { return nil }
+            if !words.isEmpty {
+                let value = key.artist + " " + key.title + " " + SearchTerms.key(songs.map(\.title).joined(separator: " "))
+                guard words.allSatisfy({ value.contains($0) }) else { return nil }
+            }
+            return Album(id: key, title: first.album, artist: first.subtitle, tracks: songs)
+        }.sorted {
+            let order = $0.title.localizedStandardCompare($1.title)
+            return order == .orderedSame ? $0.id.artist < $1.id.artist : order == .orderedAscending
+        }
+    }
+
     static func filter(_ tracks: [Track], query: String, sort: LibrarySort = .added) -> [Track] {
         let words = SearchTerms.key(query).split(separator: " ")
         let matches = words.isEmpty ? tracks : tracks.filter {

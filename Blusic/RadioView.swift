@@ -32,8 +32,7 @@ struct RadioView: View {
                     Button("Arrêter la radio, garder la file", systemImage: "stop.circle") { player.radio.stop() }
                 }
                 Section("Prochaines découvertes") {
-                    let index = player.queue.firstIndex { $0.id == player.current?.id } ?? -1
-                    ForEach(Array(player.queue.dropFirst(index + 1).prefix(12))) { track in radioRow(track) }
+                    ForEach(Array(player.queueTimeline.upcoming.prefix(12))) { track in radioRow(track) }
                 }
             }
             Section(player.radio.active ? "Changer de point de départ" : "Choisis ton point de départ") {
