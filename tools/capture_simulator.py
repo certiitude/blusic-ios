@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -83,15 +84,49 @@ def app_running(output, pid):
     return running_app_pid(output) == pid
 
 
+def collect(folder, output, label, device):
+    screens = ["home", "search", "library", "library-light", "search-large-text",
+               "settings", "sound", "queue", "lyrics", "player"]
+    output.mkdir(parents=True, exist_ok=True)
+    report = []
+    for screen in screens:
+        source = folder / f"{screen}.png"
+        width, height = png_dimensions(source)
+        if label == "compact" and width > 800 or label == "large" and width < 1000:
+            raise RuntimeError(f"Unexpected {label} simulator width: {width}")
+        target = output / f"{label}-{screen}.png"
+        shutil.copyfile(source, target)
+        report.append({"device": device, "size": label, "screen": screen, "file": target.name,
+                       "pixels": [width, height], "evidence": "XCTest UIKit window, offline demo, no OS status bar"})
+    (output / "capture-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device", required=True)
-    parser.add_argument("--app", type=Path, required=True)
+    parser.add_argument("--device")
+    parser.add_argument("--app", type=Path)
+    parser.add_argument("--select", choices=["large", "compact"])
+    parser.add_argument("--collect", type=Path)
+    parser.add_argument("--size", choices=["large", "compact"])
     parser.add_argument("--output", type=Path, default=Path("build/screenshots"))
     parser.add_argument("--focus-audio", action="store_true", help="Capture audio settings and downloads without waiting for unrelated live searches")
     parser.add_argument("--local-fixture", action="store_true", help="Use an isolated in-memory offline demo library; never claim it tests live catalogue playback")
     parser.add_argument("--isolate-devices", action="store_true", help="CI only: shut down the previous target before booting the compact simulator")
     args = parser.parse_args()
+    if args.select:
+        from select_simulator import choose
+        data = json.loads(run("list", "devices", "available", "-j", capture=True).stdout)
+        sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], text=True).strip()
+        selector = compact_device if args.select == "compact" else choose
+        print("SIMULATOR_ID=" + selector(data["devices"], tuple(map(int, sdk.split(".")))))
+        return
+    if args.collect:
+        if not args.size or not args.device:
+            parser.error("--collect requires --size and --device")
+        collect(args.collect, args.output, args.size, args.device)
+        return
+    if not args.device or not args.app:
+        parser.error("Standalone launch requires --device and --app")
     if not args.app.is_dir():
         raise RuntimeError("The simulator app has not been built.")
     args.output.mkdir(parents=True, exist_ok=True)

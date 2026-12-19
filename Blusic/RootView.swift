@@ -25,13 +25,27 @@ struct RootView: View {
     @State private var resolutionID: UUID?
     @State private var referenceToMatch: Track?
     @State private var preparedScreenshot = false
+    #if DEBUG
+    private var previewArguments = ProcessInfo.processInfo.arguments
+    init() {}
+    init(previewArguments: [String]) {
+        self.previewArguments = previewArguments
+        if previewArguments.contains("--blusic-screen=search") { _tab = State(initialValue: .search) }
+        if previewArguments.contains("--blusic-screen=library") { _tab = State(initialValue: .library) }
+    }
+    #endif
 
     var body: some View {
         navigationTabs
         .background(Palette.background.ignoresSafeArea())
         .sheet(item: $sheet, onDismiss: { player.youtubeTrack = nil; library.requestedArtist = nil }) { item in
             switch item {
-            case .player: PlayerView().presentationDragIndicator(.hidden).presentationCornerRadius(30)
+            case .player:
+                #if DEBUG
+                PlayerView(previewArguments: previewArguments).presentationDragIndicator(.hidden).presentationCornerRadius(30)
+                #else
+                PlayerView().presentationDragIndicator(.hidden).presentationCornerRadius(30)
+                #endif
             case .settings: NavigationStack { SettingsView() }
             case .statistics: NavigationStack { StatisticsView() }
             case .sound: NavigationStack { SoundSettingsView() }
@@ -85,24 +99,24 @@ struct RootView: View {
             #if DEBUG
             guard !preparedScreenshot else { return }
             preparedScreenshot = true
-            if ProcessInfo.processInfo.arguments.contains("--blusic-lyrics"), let index = library.tracks.firstIndex(where: { $0.source == .bundled }) {
+            if previewArguments.contains("--blusic-lyrics"), let index = library.tracks.firstIndex(where: { $0.source == .bundled }) {
                 library.tracks[index].lyrics = "[00:00.00]Chaque note trouve sa place\n[00:04.00]Le rythme suit ton envie\n[00:08.00]Un exemple de paroles\n[00:12.00]Pour vérifier le défilement"
             }
-            if ProcessInfo.processInfo.arguments.contains("--blusic-preview-player"), let demo = library.tracks.first(where: { $0.source == .bundled }) {
+            if previewArguments.contains("--blusic-preview-player"), let demo = library.tracks.first(where: { $0.source == .bundled }) {
                 player.play(demo, in: library.tracks.filter { $0.source == .bundled }); sheet = .player
-            } else if ProcessInfo.processInfo.arguments.contains("--blusic-preview-artist") {
+            } else if previewArguments.contains("--blusic-preview-artist") {
                 library.requestedArtist = MusicArtist(id: "UC2ISePqOr39OQ90kNN1WLjA", name: "Niska")
-            } else if ProcessInfo.processInfo.arguments.contains("--blusic-preview-sound") {
+            } else if previewArguments.contains("--blusic-preview-sound") {
                 sheet = .sound
-            } else if ProcessInfo.processInfo.arguments.contains("--blusic-preview-settings") {
-                if ProcessInfo.processInfo.arguments.contains("--blusic-high-quality") { library.settings.highQualityAudio = true }
-                if ProcessInfo.processInfo.arguments.contains("--blusic-opus") { library.settings.opusAudio = true }
+            } else if previewArguments.contains("--blusic-preview-settings") {
+                if previewArguments.contains("--blusic-high-quality") { library.settings.highQualityAudio = true }
+                if previewArguments.contains("--blusic-opus") { library.settings.opusAudio = true }
                 sheet = .settings
-            } else if ProcessInfo.processInfo.arguments.contains("--blusic-preview-downloads") {
+            } else if previewArguments.contains("--blusic-preview-downloads") {
                 sheet = .downloads
-            } else if ProcessInfo.processInfo.arguments.contains("--blusic-preview-radio") {
+            } else if previewArguments.contains("--blusic-preview-radio") {
                 sheet = .radio
-            } else if ProcessInfo.processInfo.arguments.contains("--blusic-preview-mini"), let demo = library.tracks.first(where: { $0.source == .bundled }) {
+            } else if previewArguments.contains("--blusic-preview-mini"), let demo = library.tracks.first(where: { $0.source == .bundled }) {
                 player.play(demo, in: [demo]); player.pause()
             }
             #endif

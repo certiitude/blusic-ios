@@ -306,33 +306,40 @@ jobs:
           retention-days: 7
   layouts:
     runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [large, compact]
     timeout-minutes: 35
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - name: Select a fresh simulator independent of the audio tests
-        run: python3 tools/select_simulator.py >> "$GITHUB_ENV"
+        run: python3 tools/capture_simulator.py --select "${{ matrix.size }}" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Generate the bundled resolver and notices
         working-directory: native-resolver
         run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
-      - name: Build the standalone simulator app
+      - name: Boot the layout simulator
+        run: xcrun simctl bootstatus "$SIMULATOR_ID" -b
+      - name: Render real app windows inside the simulator test host
         run: >-
-          xcodebuild build -project Blusic.xcodeproj -scheme Blusic -configuration Debug
+          xcodebuild test -project Blusic.xcodeproj -scheme Blusic
           -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath build/DerivedData
-      - name: Capture native layouts on large and compact iPhones
-        timeout-minutes: 18
-        run: >-
-          python3 tools/capture_simulator.py --device "$SIMULATOR_ID"
-          --app build/DerivedData/Build/Products/Debug-iphonesimulator/Blusic.app
-          --output build/screenshots
-          --local-fixture --isolate-devices
+          -only-testing:BlusicTests/LayoutCaptureTests/testNativeLayouts
+          -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO
+      - name: Retrieve and validate the ten UIKit captures
+        if: ${{ !cancelled() }}
+        run: |
+          container=$(xcrun simctl get_app_container "$SIMULATOR_ID" app.blusic.ios data)
+          python3 tools/capture_simulator.py --collect "$container/Documents/LayoutCaptures" --size "${{ matrix.size }}" --device "$SIMULATOR_ID"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Blusic-iPhone-screenshots
+          name: Blusic-iPhone-screenshots-${{ matrix.size }}
           path: build/screenshots
+          if-no-files-found: error
           retention-days: 7

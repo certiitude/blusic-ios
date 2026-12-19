@@ -10,6 +10,21 @@ import capture_simulator as capture
 
 
 class CaptureTests(unittest.TestCase):
+    def test_collection_requires_all_screens_and_correct_device(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            output = folder / "output"
+            for name in ("home", "search", "library", "library-light", "search-large-text",
+                         "settings", "sound", "queue", "lyrics", "player"):
+                (folder / f"{name}.png").write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", 750, 1334))
+            capture.collect(folder, output, "compact", "sim")
+            self.assertEqual(len(list(output.glob("compact-*.png"))), 10)
+            with self.assertRaises(RuntimeError):
+                capture.collect(folder, output, "large", "sim")
+            (folder / "lyrics.png").unlink()
+            with self.assertRaises(FileNotFoundError):
+                capture.collect(folder, output, "compact", "sim")
+
     def test_compact_respects_sdk_and_availability(self):
         devices = {
             "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [{"name": "iPhone SE", "udid": "compatible"}],

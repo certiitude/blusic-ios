@@ -5,13 +5,13 @@ struct PlayerView: View {
     @Environment(AudioPlayer.self) private var player
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var mode = {
-        #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--blusic-lyrics") { return "lyrics" }
-        if ProcessInfo.processInfo.arguments.contains("--blusic-queue") { return "queue" }
-        #endif
-        return "artwork"
-    }()
+    @State private var mode = "artwork"
+    #if DEBUG
+    init(previewArguments: [String] = ProcessInfo.processInfo.arguments) {
+        if previewArguments.contains("--blusic-lyrics") { _mode = State(initialValue: "lyrics") }
+        else if previewArguments.contains("--blusic-queue") { _mode = State(initialValue: "queue") }
+    }
+    #endif
     @State private var showSound = false
     @State private var showSleep = false
     @State private var showDetails = false
